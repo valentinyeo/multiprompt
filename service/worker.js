@@ -6,6 +6,7 @@ const now = () => Math.floor(Date.now() / 1000);
 const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 const random = () => b64(crypto.getRandomValues(new Uint8Array(32)));
 export const hash = async text => b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+export const ACCOUNT_SECRET_NAMES = Object.freeze(['deepgram', 'screencast2', 'cohere']);
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
 const fail = (status, error) => { throw Object.assign(new Error(error), { status }); };
 const layoutFeature = (request, token) => (request.headers.get('X-Layout-Features') || '').split(',').some(feature => feature.trim() === token);
@@ -341,7 +342,8 @@ export default {
         if (!result[0].meta.changes && !await db.prepare('SELECT id FROM devices WHERE id=? AND account=? AND revoked=0').bind(device.id, device.account).first()) fail(401, 'device_required');
         return result[0].meta.changes ? json({ stored: true }, 201) : json({ stored: false, duplicate: true });
       }
-      const secretName = url.pathname.match(/^\/v1\/secrets\/(deepgram|screencast2)$/)?.[1];
+      const secretMatch = url.pathname.match(/^\/v1\/secrets\/([a-z0-9_-]+)$/);
+      const secretName = secretMatch && ACCOUNT_SECRET_NAMES.includes(secretMatch[1]) ? secretMatch[1] : null;
       if (secretName && (request.method === 'GET' || request.method === 'PUT')) {
         if (!device.id) fail(403, 'device_required');
         if (request.method === 'PUT') {

@@ -19,6 +19,11 @@ test('SOFT and IGSH identify the same board ticket while HYCI stays distinct', (
   assert.deepEqual(ticketIds('SOFT-2489, IGSH-2489 and HYCI-2489'), ['IGSH-2489', 'HYCI-2489']);
 });
 
+test('MBRU names the Multi Bot Rust board', () => {
+  const { parseTicketId } = load();
+  assert.deepEqual(parseTicketId('MBRU-433'), { id: 'MBRU-433', prefix: 'MBRU', number: '433', boardId: 14063 });
+});
+
 test('ticket parsing rejects malformed IDs and unsafe fragment names', () => {
   const { parseTicketId, canonicalTicketId, fragmentTicketId, ticketIds } = load();
   for (const id of [null, 2489, 'SOFT-0', 'SOFT-01', 'soft-2489', 'OTHER-2489', 'SOFT-2489x', ' SOFT-2489', 'SOFT-2489\n', '../SOFT-2489', 'constructor-2489']) {

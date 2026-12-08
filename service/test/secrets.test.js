@@ -75,3 +75,45 @@ test('screencast2 round trip shares within an account, not across accounts or se
   assert.equal((await call(secondToken)).status, 401);
   assert.equal((await call(secondToken, 'PUT', { key: 'fixture-revoked-key' })).status, 401);
 });
+
+test('cohere secret round trip shares within an account with device-only auth and validation', async () => {
+  const route = '/v1/secrets/cohere';
+  await db.prepare('UPDATE devices SET revoked=0 WHERE id=?').bind('second').run();
+  for (const token of [undefined, 'invalid', 'Z'.repeat(43)]) {
+    assert.equal((await call(token, 'GET', undefined, route)).status, 401);
+    assert.equal((await call(token, 'PUT', { key: 'fixture-cohere-key' }, route)).status, 401);
+  }
+  for (const kind of ['a', 'w']) {
+    const key = 'mpk_' + kind + '_' + 'L'.repeat(43);
+    await db.prepare('INSERT INTO service_keys (hash,account,kind,workspace,label,created) VALUES (?,?,?,?,?,?)').bind(await hash(key), owner, kind === 'a' ? 'admin' : 'workspace', kind === 'w' ? 'Work' : null, 'cohere', 1).run();
+    assert.equal((await call(key, 'GET', undefined, route)).status, 403);
+    assert.equal((await call(key, 'PUT', { key: 'fixture-cohere-key' }, route)).status, 403);
+  }
+  for (const key of [{}, { key: '' }, { key: 'has space' }, { key: 'x', extra: true }]) {
+    const response = await call(ownerToken, 'PUT', key, route);
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: 'invalid_secret' });
+  }
+  assert.equal((await call(ownerToken, 'PUT', { key: 'x'.repeat(1024) }, route)).status, 413);
+  assert.equal((await call(ownerToken, 'GET', undefined, route)).status, 404);
+  for (const [name, value] of [['deepgram', 'fixture-dictation-key'], ['screencast2', 'fixture-upload-key-cohere']]) {
+    assert.equal((await call(ownerToken, 'PUT', { key: value }, '/v1/secrets/' + name)).status, 200);
+  }
+  assert.equal((await call(ownerToken, 'PUT', { key: 'fixture-cohere-key' }, route)).status, 200);
+  const read = await call(secondToken, 'GET', undefined, route);
+  assert.equal(read.status, 200);
+  assert.equal(read.headers.get('Cache-Control'), 'no-store');
+  assert.deepEqual(await read.json(), { key: 'fixture-cohere-key' });
+  const row = await db.prepare('SELECT value FROM account_secrets WHERE account=? AND name=?').bind(owner, 'cohere').first();
+  assert.equal(row.value, 'fixture-cohere-key');
+  assert.equal((await call(otherToken, 'GET', undefined, route)).status, 404);
+  assert.equal((await call(otherToken, 'PUT', { key: 'fixture-other-cohere-key' }, route)).status, 200);
+  assert.deepEqual(await (await call(ownerToken, 'GET', undefined, route)).json(), { key: 'fixture-cohere-key' });
+  assert.deepEqual(await (await call(ownerToken, 'GET', undefined, '/v1/secrets/deepgram')).json(), { key: 'fixture-dictation-key' });
+  assert.deepEqual(await (await call(ownerToken, 'GET', undefined, '/v1/secrets/screencast2')).json(), { key: 'fixture-upload-key-cohere' });
+  assert.equal((await call(ownerToken, 'GET', undefined, route + '/extra')).status, 404);
+  assert.equal((await call(ownerToken, 'PUT', { key: 'fixture-cohere-key' }, route + '/extra')).status, 404);
+  await db.prepare('UPDATE devices SET revoked=1 WHERE id=?').bind('second').run();
+  assert.equal((await call(secondToken, 'GET', undefined, route)).status, 401);
+  assert.equal((await call(secondToken, 'PUT', { key: 'fixture-revoked-cohere-key' }, route)).status, 401);
+});
