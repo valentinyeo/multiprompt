@@ -1,4 +1,4 @@
-const prefixes = { IGSH: ['IGSH', 2060], SOFT: ['IGSH', 2060], HYCI: ['HYCI', 11514], MUBO: ['MUBO', 13734] };
+const prefixes = { IGSH: ['IGSH', 2060], SOFT: ['IGSH', 2060], HYCI: ['HYCI', 11514], MUBO: ['MUBO', 13734], MBRU: ['MBRU', 14063] };
 const multipromptMovedBoardId = 13734;
 const unlinkedTicketId = 'no-ticket';
 
